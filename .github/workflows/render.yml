@@ -1,0 +1,83 @@
+name: render
+on:
+  workflow_dispatch:
+jobs:
+  segment:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {fmt: 'long', idx: '00', start: 0.000, end: 20.117}
+          - {fmt: 'long', idx: '01', start: 20.117, end: 40.234}
+          - {fmt: 'long', idx: '02', start: 40.234, end: 60.351}
+          - {fmt: 'long', idx: '03', start: 60.351, end: 80.468}
+          - {fmt: 'long', idx: '04', start: 80.468, end: 100.585}
+          - {fmt: 'long', idx: '05', start: 100.585, end: 120.702}
+          - {fmt: 'long', idx: '06', start: 120.702, end: 140.819}
+          - {fmt: 'long', idx: '07', start: 140.819, end: 160.936}
+          - {fmt: 'long', idx: '08', start: 160.936, end: 181.053}
+          - {fmt: 'long', idx: '09', start: 181.053, end: 201.170}
+          - {fmt: 'long', idx: '10', start: 201.170, end: 221.287}
+          - {fmt: 'long', idx: '11', start: 221.287, end: 241.404}
+          - {fmt: 'long', idx: '12', start: 241.404, end: 261.521}
+          - {fmt: 'long', idx: '13', start: 261.521, end: 281.638}
+          - {fmt: 'long', idx: '14', start: 281.638, end: 301.755}
+          - {fmt: 'long', idx: '15', start: 301.755, end: 321.872}
+          - {fmt: 'long', idx: '16', start: 321.872, end: 341.989}
+          - {fmt: 'long', idx: '17', start: 341.989, end: 362.106}
+          - {fmt: 'long', idx: '18', start: 362.106, end: 382.223}
+          - {fmt: 'long', idx: '19', start: 382.223, end: 402.340}
+          - {fmt: 'short', idx: '00', start: 0.000, end: 20.117}
+          - {fmt: 'short', idx: '01', start: 20.117, end: 40.234}
+          - {fmt: 'short', idx: '02', start: 40.234, end: 60.351}
+          - {fmt: 'short', idx: '03', start: 60.351, end: 80.468}
+          - {fmt: 'short', idx: '04', start: 80.468, end: 100.585}
+          - {fmt: 'short', idx: '05', start: 100.585, end: 120.702}
+          - {fmt: 'short', idx: '06', start: 120.702, end: 140.819}
+          - {fmt: 'short', idx: '07', start: 140.819, end: 160.936}
+          - {fmt: 'short', idx: '08', start: 160.936, end: 181.053}
+          - {fmt: 'short', idx: '09', start: 181.053, end: 201.170}
+          - {fmt: 'short', idx: '10', start: 201.170, end: 221.287}
+          - {fmt: 'short', idx: '11', start: 221.287, end: 241.404}
+          - {fmt: 'short', idx: '12', start: 241.404, end: 261.521}
+          - {fmt: 'short', idx: '13', start: 261.521, end: 281.638}
+          - {fmt: 'short', idx: '14', start: 281.638, end: 301.755}
+          - {fmt: 'short', idx: '15', start: 301.755, end: 321.872}
+          - {fmt: 'short', idx: '16', start: 321.872, end: 341.989}
+          - {fmt: 'short', idx: '17', start: 341.989, end: 362.106}
+          - {fmt: 'short', idx: '18', start: 362.106, end: 382.223}
+          - {fmt: 'short', idx: '19', start: 382.223, end: 402.340}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core > /dev/null
+          pip install -q numpy pillow opencv-python-headless scipy
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload.enc -out payload.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload.tar.gz
+      - name: render segment native 1080p
+        env:
+          WARUNG_FORMAT: ${{ matrix.fmt }}
+        run: |
+          cd payload/template
+          python3 render_video_25d.py --segment ${{ matrix.start }} ${{ matrix.end }} seg-${{ matrix.fmt }}-${{ matrix.idx }}.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration seg-${{ matrix.fmt }}-${{ matrix.idx }}.mp4
+      - name: audio mix
+        if: matrix.fmt == 'long' && matrix.idx == '00'
+        run: |
+          cd payload/template
+          python3 audio_mix.py
+          ffprobe -v error -show_entries format=duration mixed_audio.m4a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.fmt }}-${{ matrix.idx }}
+          path: |
+            payload/template/seg-${{ matrix.fmt }}-${{ matrix.idx }}.mp4
+            payload/template/mixed_audio.m4a
+          if-no-files-found: error
